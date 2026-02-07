@@ -65,7 +65,6 @@ func handleConnection(connection net.Conn) {
 		case "PING":
 			// PING returns +PONG\r\n (simple string)
 			connection.Write([]byte("+PONG\r\n"))
-
 		case "ECHO":
 			// ECHO returns the argument as a bulk string
 			// Format: $<length>\r\n<argument>\r\n
@@ -76,7 +75,11 @@ func handleConnection(connection net.Conn) {
 			}
 			response := encodeBulkString(args[1])
 			connection.Write([]byte(response))
-
+		case "SET":
+			// SET
+			connection.Write([]byte("-ERR unknown command\r\n"))
+		case "GET":
+			connection.Write([]byte("-ERR unknown command\r\n"))
 		default:
 			// Unknown command
 			connection.Write([]byte("-ERR unknown command\r\n"))
