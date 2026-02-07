@@ -7,85 +7,77 @@ import (
 	"strconv"
 )
 
-// parseBulkString parses a RESP bulk string: $<length>\r\n<data>\r\n
-// Example: $4\r\nhey\r\n -> returns "hey"
-// Example: $0\r\n\r\n -> returns "" (empty string)
+// parseBulkString parses a RESP bulk string from the reader.
+// A bulk string has the format: $<length>\r\n<data>\r\n
+//
+// Example: "$3\r\nhey\r\n" returns "hey".
+// Example: "$0\r\n\r\n" returns "" (empty string).
 func parseBulkString(reader *bufio.Reader) (string, error) {
-	// Step 1: Read the type marker '$'
-	// ReadByte reads exactly one byte from the reader
+	// Read type marker, verify its a bulk string, starting with '$'
 	typeMarker, err := reader.ReadByte()
 	if err != nil {
 		return "", fmt.Errorf("failed to read type marker: %w", err)
 	}
 
-	// Verify it's actually a bulk string (must start with '$')
 	if typeMarker != '$' {
 		return "", fmt.Errorf("expected bulk string type '$', got '%c'", typeMarker)
 	}
 
-	// Step 2: Read the length (everything up to \r\n)
-	// ReadString reads until the delimiter and returns the string WITHOUT the delimiter
+	// Read the <length>
 	lengthStr, err := reader.ReadString('\n')
 	if err != nil {
 		return "", fmt.Errorf("failed to read length: %w", err)
 	}
-
-	// Trim the \r\n from the end to get just the number
-	// "4\r\n" -> "4"
+	// trim the string to extract the length number
 	lengthStr = lengthStr[:len(lengthStr)-2]
 
-	// Step 3: Convert the length string to an integer
-	length, err := strconv.Atoi(lengthStr)
+	// convert string to number
+	lengthNum, err := strconv.Atoi(lengthStr)
 	if err != nil {
 		return "", fmt.Errorf("invalid length '%s': %w", lengthStr, err)
 	}
 
-	// Special case: length of -1 means null (we'll handle this as empty string for now)
-	// In Redis, $-1\r\n represents a null value
-	if length == -1 {
+	// edge case: length of -1 means null
+	if lengthNum == -1 {
 		return "", nil
 	}
 
-	// Step 4: Read exactly 'length' bytes of data
-	// We allocate a byte slice of the exact size we need
-	data := make([]byte, length)
-	// ReadFull reads exactly len(data) bytes - it keeps reading until the buffer is full
-	_, err = reader.Read(data)
+	// read bytes of data based off length
+	buffer := make([]byte, lengthNum)
+	_, err = reader.Read(buffer)
 	if err != nil {
 		return "", fmt.Errorf("failed to read data: %w", err)
 	}
-
-	// Step 5: Read and discard the trailing \r\n
-	// After the data, there's always a \r\n that we need to consume
+	// discard trailing `\r\n`
 	trailer := make([]byte, 2)
 	_, err = reader.Read(trailer)
 	if err != nil {
 		return "", fmt.Errorf("failed to read trailer: %w", err)
 	}
 
-	// Verify the trailer is actually \r\n
+	// verify length of trailer is `\r\n`
 	if trailer[0] != '\r' || trailer[1] != '\n' {
 		return "", errors.New("missing \\r\\n after bulk string data")
 	}
 
-	return string(data), nil
+	return string(buffer), nil
+
 }
 
 // parseArray parses a RESP array: *<count>\r\n<element1><element2>...
 // Example: *2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n -> returns ["ECHO", "hey"]
 func parseArray(reader *bufio.Reader) ([]string, error) {
-	// Step 1: Read the type marker '*'
+	// Read the type marker '*'
 	typeMarker, err := reader.ReadByte()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read type marker: %w", err)
 	}
 
-	// Verify it's actually an array (must start with '*')
 	if typeMarker != '*' {
 		return nil, fmt.Errorf("expected array type '*', got '%c'", typeMarker)
 	}
 
-	// Step 2: Read the count (everything up to \r\n)
+	// Read the count (everything up to \r\n)
 	countStr, err := reader.ReadString('\n')
 	if err != nil {
 		return nil, fmt.Errorf("failed to read count: %w", err)
@@ -94,14 +86,13 @@ func parseArray(reader *bufio.Reader) ([]string, error) {
 	// Trim the \r\n from the end to get just the number
 	countStr = countStr[:len(countStr)-2]
 
-	// Step 3: Convert the count string to an integer
+	// convert the string to number
 	count, err := strconv.Atoi(countStr)
 	if err != nil {
 		return nil, fmt.Errorf("invalid count '%s': %w", countStr, err)
 	}
 
-	// Step 4: Parse each element in the array
-	// Most Redis commands send arrays of bulk strings
+	// Parse each element in the given array
 	result := make([]string, 0, count)
 	for i := 0; i < count; i++ {
 		element, err := parseBulkString(reader)
@@ -127,10 +118,10 @@ func ParseMessage(reader *bufio.Reader) ([]string, error) {
 
 	switch firstByte[0] {
 	case '*':
-		// Array - this is what Redis commands use
+		// Array - '*'
 		return parseArray(reader)
 	case '$':
-		// Single bulk string
+		// Single bulk string - '$'
 		s, err := parseBulkString(reader)
 		return []string{s}, err
 	default:
