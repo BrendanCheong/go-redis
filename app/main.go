@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 
+	"redis-go/cmd"
+	"redis-go/data"
 	"redis-go/resp"
 )
 
@@ -20,6 +22,9 @@ func encodeBulkString(s string) string {
 }
 
 func main() {
+	// A single storage instance shared by all connections
+	storage := data.NewMemoryStorage()
+
 	listen, err := net.Listen("tcp", "0.0.0.0:6379")
 	if err != nil {
 		fmt.Println("Failed to bind to port 6379")
@@ -32,11 +37,11 @@ func main() {
 			fmt.Println("Error accepting connection: ", err.Error())
 			os.Exit(1)
 		}
-		go handleConnection(connection)
+		go handleConnection(connection, storage)
 	}
 }
 
-func handleConnection(connection net.Conn) {
+func handleConnection(connection net.Conn, storage data.Storage) {
 	defer connection.Close()
 
 	// Wrap the connection in a bufio.Reader for efficient reading
@@ -69,17 +74,29 @@ func handleConnection(connection net.Conn) {
 			// ECHO returns the argument as a bulk string
 			// Format: $<length>\r\n<argument>\r\n
 			if len(args) < 2 {
-				// ECHO requires an argument
 				connection.Write([]byte("-ERR wrong number of arguments for 'echo' command\r\n"))
 				continue
 			}
 			response := encodeBulkString(args[1])
 			connection.Write([]byte(response))
 		case "SET":
-			// SET
-			connection.Write([]byte("-ERR unknown command\r\n"))
+			// SET key value - stores a key-value pair
+			setCmd := &cmd.SetCommand{}
+			response, err := setCmd.Execute(storage, args)
+			if err != nil {
+				connection.Write([]byte(err.Error()))
+				continue
+			}
+			connection.Write([]byte(response))
 		case "GET":
-			connection.Write([]byte("-ERR unknown command\r\n"))
+			// GET key - retrieves a value by key
+			getCmd := &cmd.GetCommand{}
+			response, err := getCmd.Execute(storage, args)
+			if err != nil {
+				connection.Write([]byte(err.Error()))
+				continue
+			}
+			connection.Write([]byte(response))
 		default:
 			// Unknown command
 			connection.Write([]byte("-ERR unknown command\r\n"))
