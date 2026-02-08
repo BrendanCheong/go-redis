@@ -25,6 +25,7 @@ func main() {
 	// A single storage instance shared by all connections
 	storage := data.NewMemoryStorage()
 
+	// TCP server
 	listen, err := net.Listen("tcp", "0.0.0.0:6379")
 	if err != nil {
 		fmt.Println("Failed to bind to port 6379")
@@ -62,7 +63,6 @@ func handleConnection(connection net.Conn, storage data.Storage) {
 			continue
 		}
 
-		// Get the command name (case-insensitive per Redis spec)
 		command := strings.ToUpper(args[0])
 
 		// Handle different commands
@@ -92,6 +92,24 @@ func handleConnection(connection net.Conn, storage data.Storage) {
 			// GET key - retrieves a value by key
 			getCmd := &cmd.GetCommand{}
 			response, err := getCmd.Execute(storage, args)
+			if err != nil {
+				connection.Write([]byte(err.Error()))
+				continue
+			}
+			connection.Write([]byte(response))
+		case "TTL":
+			// TTL key - returns remaining time to live in seconds
+			ttlCmd := &cmd.TTLCommand{}
+			response, err := ttlCmd.Execute(storage, args)
+			if err != nil {
+				connection.Write([]byte(err.Error()))
+				continue
+			}
+			connection.Write([]byte(response))
+		case "PTTL":
+			// PTTL key - returns remaining time to live in milliseconds
+			pttlCmd := &cmd.PTTLCommand{}
+			response, err := pttlCmd.Execute(storage, args)
 			if err != nil {
 				connection.Write([]byte(err.Error()))
 				continue

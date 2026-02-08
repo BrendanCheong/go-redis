@@ -136,3 +136,51 @@ func TestEncodeArray(t *testing.T) {
 		})
 	}
 }
+
+func TestEncodeInteger(t *testing.T) {
+	tests := []struct {
+		name  string
+		input int64
+		want  string
+	}{
+		{
+			name:  "positive integer",
+			input: 42,
+			want:  ":42\r\n",
+		},
+		{
+			name:  "zero",
+			input: 0,
+			want:  ":0\r\n",
+		},
+		{
+			name:  "negative one (no expiry)",
+			input: -1,
+			want:  ":-1\r\n",
+		},
+		{
+			name:  "negative two (key not exist)",
+			input: -2,
+			want:  ":-2\r\n",
+		},
+		{
+			name:  "large positive integer",
+			input: 1000000,
+			want:  ":1000000\r\n",
+		},
+		{
+			name:  "large millisecond value",
+			input: 1000000000,
+			want:  ":1000000000\r\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := EncodeInteger(tt.input)
+			if got != tt.want {
+				t.Errorf("EncodeInteger() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

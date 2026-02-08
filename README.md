@@ -7,78 +7,72 @@ A Redis-compatible server implementation written entirely in Go for learning pur
 This Redis server supports:
 - **PING** - Returns PONG
 - **ECHO** - Echoes back the provided argument
+- **SET** - Store key-value pairs with optional expiry (PX, EX, EXAT, PXAT) and conditions (NX, XX)
+- **GET** - Retrieve values by key
+- **TTL** - Get remaining time to live in seconds
+- **PTTL** - Get remaining time to live in milliseconds
 
 ## Architecture
 
-The project is structured to teach fundamental concepts:
-
 ```
 ├── app/
-│   └── main.go          # TCP server and connection handling
+│   └── main.go          # TCP server and command dispatch
+├── cmd/
+│   ├── command.go       # Command interface
+│   ├── set.go           # SET with expiry/conditional options
+│   ├── get.go           # GET with lazy expiration
+│   ├── ttl.go           # TTL command
+│   └── pttl.go          # PTTL command
+├── data/
+│   ├── storage.go       # Storage interface
+│   └── memory.go        # In-memory storage with expiry maps
 ├── resp/
 │   ├── resp.go          # RESP protocol parser
-│   └── resp_test.go     # Unit tests
+│   ├── encoder.go       # RESP response encoding
+│   └── *_test.go        # Comprehensive tests
 └── your_program.sh      # Entry point script
 ```
 
-## Running the Server
+## Commands
+
+### SET
+
+Store a key-value pair with optional expiry and conditions:
 
 ```bash
-# Build and run the server
+SET key value                    # Basic set
+SET key value PX 100            # Expire in 100ms
+SET key value EX 10              # Expire in 10 seconds
+SET key value NX                 # Only set if key doesn't exist
+SET key value XX                 # Only set if key exists
+SET key value EX 10 NX           # Combined: expire + condition
+```
+
+### GET
+
+Retrieve a value by key. Returns `(nil)` if the key doesn't exist or has expired.
+
+### TTL / PTTL
+
+Get remaining time to live:
+- `TTL key` - Returns seconds (or -1 if no expiry, -2 if key doesn't exist)
+- `PTTL key` - Returns milliseconds (or -1 if no expiry, -2 if key doesn't exist)
+
+## Running
+
+```bash
 ./your_program.sh
 
-# Test with redis-cli
-redis-cli PING                    # Returns: PONG
-redis-cli ECHO hello world        # Returns: "hello world"
+# In another terminal:
+redis-cli PING
+redis-cli SET foo bar
+redis-cli GET foo
+redis-cli SET foo bar PX 100
+redis-cli TTL foo
 ```
-
-## RESP Protocol
-
-The Redis Serialization Protocol (RESP) is how clients and servers communicate. This project includes a full parser that handles:
-
-- **Bulk Strings** (`$4\r\ntest\r\n`) - String data with length prefix
-- **Arrays** (`*2\r\n$4\r\ntest\r\n$1\r\nx\r\n`) - Collections of values
-- **Simple Strings** (`+OK\r\n`) - Simple responses
-
-### Example
-
-When you run `redis-cli ECHO hey`, the client sends:
-```
-*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n
-```
-
-This represents an array with two elements: `["ECHO", "hey"]`
-
-The server responds with:
-```
-$3\r\nhey\r\n
-```
-
-A bulk string containing "hey".
-
-## Learning Objectives
-
-Building this project teaches:
-- **TCP Network Programming** - Using `net.Listen` and connection handling
-- **Protocol Parsing** - Understanding and implementing RESP
-- **Buffered I/O** - Using `bufio.Reader` for efficient stream processing
-- **Command Pattern** - Extensible command handling architecture
 
 ## Running Tests
 
 ```bash
-# Run all tests
 go test ./...
-
-# Run with verbose output
-go test -v ./resp/...
 ```
-
-## Roadmap
-
-Future commands to implement:
-- [ ] GET - Retrieve values
-- [ ] SET - Store key-value pairs
-- [ ] CONFIG - Server configuration
-- [ ] KEYS - List all keys
-- [ ] And more...

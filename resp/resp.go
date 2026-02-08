@@ -109,8 +109,6 @@ func parseArray(reader *bufio.Reader) ([]string, error) {
 // It reads the first byte to determine the type and dispatches to the appropriate parser.
 // Currently only supports arrays (which is what Redis commands use).
 func ParseMessage(reader *bufio.Reader) ([]string, error) {
-	// Peek at the first byte without consuming it
-	// This lets us decide what parser to use
 	firstByte, err := reader.Peek(1)
 	if err != nil {
 		return nil, fmt.Errorf("failed to peek at message type: %w", err)

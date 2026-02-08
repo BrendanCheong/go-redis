@@ -38,3 +38,10 @@ func EncodeArray(elements []string) string {
 func EncodeNullBulkString() string {
 	return "$-1\r\n"
 }
+
+// Encodes a RESP integer: ":<number>\r\n"
+// Example: 42 becomes ":42\r\n"
+// Example: -2 becomes ":-2\r\n"
+func EncodeInteger(n int64) string {
+	return ":" + strconv.FormatInt(n, 10) + "\r\n"
+}
